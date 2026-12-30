@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: warrantyhub
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/warrantyhub}
+    username: ${DB_USER:warrantyhub}
+    password: ${DB_PASSWORD} # no default on purpose: fail fast instead of running with a known password
+    hikari:
+      connection-timeout: 3000 # ms. The 30 s default leaves users and threads hanging in an outage
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # Flyway owns the schema; Hibernate only checks it
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  shutdown: graceful
+
+# Health and metrics use their own port, so the public proxy never exposes them.
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true # needed later for p95 latency alerts

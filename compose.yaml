@@ -1,0 +1,59 @@
+name: warrantyhub
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: warrantyhub
+      POSTGRES_USER: warrantyhub
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql # PostgreSQL 18+ images mount here, not .../data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warrantyhub -d warrantyhub"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 256m
+
+  backend:
+    <<: *hardening
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/warrantyhub
+      DB_USER: warrantyhub
+      DB_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs # JSON logs, ready for Loki later
+    networks: [web, data]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+
+  frontend:
+    <<: *hardening
+    build: ./frontend
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:8080"]
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 64m
+
+# The frontend cannot reach the database: it is not on the data network.
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  db-data:
